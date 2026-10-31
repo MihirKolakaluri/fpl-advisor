@@ -142,7 +142,7 @@ a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius
   </section>
 
   <footer>
-    <span>Built by <a href="https://mihirkolakaluri.com">Mihir Kolakaluri</a> · <span id="updated"></span> · <a href="https://github.com/MK60710/fpl-advisor">source on GitHub</a> · <a id="reportLink" href="https://github.com/MK60710/fpl-advisor/tree/main/reports">full report</a></span>
+    <span>Built by <a href="https://mihirkolakaluri.com">Mihir Kolakaluri</a> · <span id="updated"></span> · <a href="https://github.com/MihirKolakaluri/fpl-advisor">source on GitHub</a> · <a id="reportLink" href="https://github.com/MihirKolakaluri/fpl-advisor/tree/main/reports">full report</a></span>
     <span>Not affiliated with the Premier League or Fantasy Premier League.</span>
   </footer>
 </div>
@@ -192,7 +192,7 @@ a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius
     d.bench.forEach(function(p){ bench.appendChild(el('li', null, '<span class="k">' + esc(p.slot === 'GK' ? 'GK' : p.slot) + '</span><span class="n">' + esc(p.name) + '<small>' + esc(p.club) + ' · ' + esc(p.pos) + '</small></span><span class="v">' + (p.actual != null ? p.actual + ' pts' : p.pp.toFixed(1) + ' proj') + '</span>')); });
     var watch = $('watch'); watch.innerHTML = '';
     d.watchlist.forEach(function(p){ watch.appendChild(el('li', null, '<span class="k">' + esc(p.pos) + '</span><span class="n">' + esc(p.name) + '<small>' + esc(p.club) + ' · age ' + esc(p.age) + '</small></span><span class="v">' + p.owned.toFixed(1) + '% owned</span>')); });
-    $('reportLink').href = 'https://github.com/MK60710/fpl-advisor/blob/main/' + d.report;
+    $('reportLink').href = 'https://github.com/MihirKolakaluri/fpl-advisor/blob/main/' + d.report;
     renderProjections(d.projections);
   }
 

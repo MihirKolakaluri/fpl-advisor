@@ -96,7 +96,7 @@ def add_actuals(data, live, ids):
 
 
 def fetch(url):
-    r = requests.get(url, timeout=20, headers={"User-Agent": "fpl-advisor-site/1.0 (github.com/MK60710/fpl-advisor)"})
+    r = requests.get(url, timeout=20, headers={"User-Agent": "fpl-advisor-site/1.0 (github.com/MihirKolakaluri/fpl-advisor)"})
     r.raise_for_status()
     return r.json()
 

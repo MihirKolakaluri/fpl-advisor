@@ -1,6 +1,6 @@
 # FPL Advisor
 
-[![tests](https://github.com/MK60710/fpl-advisor/actions/workflows/tests.yml/badge.svg)](https://github.com/MK60710/fpl-advisor/actions/workflows/tests.yml)
+[![tests](https://github.com/MihirKolakaluri/fpl-advisor/actions/workflows/tests.yml/badge.svg)](https://github.com/MihirKolakaluri/fpl-advisor/actions/workflows/tests.yml)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -10,7 +10,7 @@ It picks a Fantasy Premier League squad for me every gameweek. It looks at the o
 
 It only recommends. It never logs into an FPL account or makes changes for you, so you still enter the picks yourself on the FPL site.
 
-**This week's pick, on a pitch: [mk60710.github.io/fpl-advisor](https://mk60710.github.io/fpl-advisor/)**
+**This week's pick, on a pitch: [mihirkolakaluri.github.io/fpl-advisor](https://mihirkolakaluri.github.io/fpl-advisor/)**
 
 ## What you get
 
@@ -45,7 +45,7 @@ Squad cost: £100.0m / £100.0m — bank: £0.0m
 You need Python 3.11 or newer.
 
 ```
-git clone https://github.com/MK60710/fpl-advisor.git
+git clone https://github.com/MihirKolakaluri/fpl-advisor.git
 cd fpl-advisor
 python3 -m venv .venv
 source .venv/bin/activate
