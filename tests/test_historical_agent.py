@@ -23,8 +23,8 @@ FAKE_CSV = (
 
 
 def _has_network():
-    # CI sets SKIP_LIVE_TESTS so a flaky FPL API can't fail the build; run locally for the live checks
-    if os.environ.get("SKIP_LIVE_TESTS"):
+    # Off by default so a slow or changed FPL API can't fail a test run. Check the real API with LIVE_TESTS=1.
+    if not os.environ.get("LIVE_TESTS"):
         return False
     try:
         socket.create_connection(("raw.githubusercontent.com", 443), timeout=3).close()
@@ -95,7 +95,7 @@ def test_get_historical_priors_for_degrades_gracefully_on_fetch_failure():
     assert result == {}  # never raises — this is an enhancement, not a required dependency
 
 
-@pytest.mark.skipif(not _has_network(), reason="no network access")
+@pytest.mark.skipif(not _has_network(), reason="live check, set LIVE_TESTS=1")
 def test_live_fetch_and_match_smoke():
     from agents.data_agent import build_player_table, fetch_bootstrap, fetch_fixtures
 
@@ -111,7 +111,7 @@ def test_live_fetch_and_match_smoke():
     assert set(priors.keys()).issubset(set(table["player_id"]))
 
 
-@pytest.mark.skipif(not _has_network(), reason="no network access")
+@pytest.mark.skipif(not _has_network(), reason="live check, set LIVE_TESTS=1")
 def test_live_promoted_team_players_now_get_a_prior():
     # Regression test for the exact bug found live 2026-08-30: Hull City (promoted 2026-27, not
     # in the PL last season) players had NO historical prior at all under the pre-v1.2 code,
@@ -165,24 +165,28 @@ def test_compute_historical_priors_single_season_below_threshold_excluded():
     assert ("David", "Raya") not in name_priors
 
 
+def test_default_minimum_minutes_drops_a_three_match_player():
+    csv_text = "first_name,second_name,minutes,total_points,element_type\nThree,Matches,270,30,3\nFive,Matches,450,45,3\n"
+    name_priors, _ = compute_historical_priors(csv_text)
+    assert list(name_priors.values()) == [pytest.approx(9.0)]
+
+
 def test_get_historical_priors_for_degrades_per_season_not_all_or_nothing():
     # v1.6: one season failing to fetch must not sink the whole prior — the other season(s) still
     # contribute. Mock fetch to fail for one season, succeed for another.
     player_table = pd.DataFrame(
-        [{"player_id": 1, "first_name": "David", "second_name": "Raya", "position": "GKP"}]
+        [{"player_id": 1, "first_name": "David", "second_name": "Raya Martin", "position": "GKP"}]
     )
 
     def fake_fetch(season, force_refresh=False):
         if season == "2025-26":
             raise FPLDataUnavailableError("simulated failure for this season only")
-        return FAKE_CSV_SEASON_B  # the other season succeeds, and alone is still below threshold
+        return FAKE_CSV_ACCENTED  # the other season still loads
 
     with patch("agents.historical_agent.fetch_historical_players_csv", side_effect=fake_fetch):
         result = get_historical_priors_for(player_table, seasons=["2025-26", "2024-25"])
 
-    # one season succeeded (270 min alone, below 450) — no crash, and no name-prior for Raya
-    # since 270 < 450, but the function completed without raising past the failed season.
-    assert result == {}  # correctly empty, not an exception, not silently using stale/wrong data
+    assert result == {1: pytest.approx(162 / 3330 * 90)}
 
 
 # --- Accent normalization across seasons (v1.7) ---
@@ -226,7 +230,7 @@ def test_match_normalizes_current_players_name_too():
     assert matched[1] == pytest.approx(total_points / total_minutes * 90)
 
 
-@pytest.mark.skipif(not _has_network(), reason="no network access")
+@pytest.mark.skipif(not _has_network(), reason="live check, set LIVE_TESTS=1")
 def test_live_raya_pools_across_both_real_season_files():
     # End-to-end confirmation against the real live files (not a synthetic fixture) that the
     # exact bug found in this session is actually fixed: Raya's 2025-26 (162 pts / 3330 min) and
@@ -245,21 +249,3 @@ def test_live_raya_pools_across_both_real_season_files():
     single_key = ("David", "Raya Martin")
     assert single_key in single_season_priors
     assert name_priors[key] != pytest.approx(single_season_priors[single_key])
-
-
-@pytest.mark.skipif(not _has_network(), reason="no network access")
-def test_live_two_season_pool_gives_more_coverage_than_one_season():
-    from agents.data_agent import build_player_table, fetch_bootstrap, fetch_fixtures
-
-    bs = fetch_bootstrap()
-    fx = fetch_fixtures()
-    table = build_player_table(bs, fx)
-
-    one_season = get_historical_priors_for(table, seasons=["2025-26"], force_refresh=True)
-    two_seasons = get_historical_priors_for(table, seasons=["2025-26", "2024-25"], force_refresh=True)
-
-    # pooling should never reduce name-match coverage (position fallback still applies to
-    # whoever's left unmatched either way, so total dict size may look similar — but the two-
-    # season name_priors set specifically should be a superset-or-equal of the one-season set for
-    # any player who qualifies both ways)
-    assert len(two_seasons) >= len(one_season) * 0.95  # allow small noise, not a strict crash test

@@ -43,8 +43,8 @@ FRAMEWORK_STRING_COLUMNS = [
 
 
 def _has_network():
-    # CI sets SKIP_LIVE_TESTS so a flaky FPL API can't fail the build; run locally for the live checks
-    if os.environ.get("SKIP_LIVE_TESTS"):
+    # Off by default so a slow or changed FPL API can't fail a test run. Check the real API with LIVE_TESTS=1.
+    if not os.environ.get("LIVE_TESTS"):
         return False
     try:
         socket.create_connection(("fantasy.premierleague.com", 443), timeout=3).close()
@@ -201,7 +201,7 @@ def test_dgw_bgw_guard_detects_blank_and_double():
     assert any("team_id=2" in w and "blank" in w for w in warnings)
 
 
-@pytest.mark.skipif(not _has_network(), reason="no network access")
+@pytest.mark.skipif(not _has_network(), reason="live check, set LIVE_TESTS=1")
 def test_live_pull_smoke():
     bootstrap = fetch_bootstrap(force_refresh=True)
     fixtures = fetch_fixtures(force_refresh=True)

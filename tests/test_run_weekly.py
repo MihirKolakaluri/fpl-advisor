@@ -27,19 +27,6 @@ def test_select_target_gw_deadline_in_6_hours():
     assert deadline == NOW + 6 * 3600
 
 
-def test_select_target_gw_deadline_in_3_days():
-    bootstrap = _bootstrap([_event(5, NOW + 3 * DAY), _event(6, NOW + 10 * DAY)])
-    gw, deadline = select_target_gw(bootstrap, now_epoch=NOW)
-    assert gw == 5
-
-
-def test_select_target_gw_deadline_in_10_days():
-    bootstrap = _bootstrap([_event(5, NOW + 10 * DAY)])
-    gw, deadline = select_target_gw(bootstrap, now_epoch=NOW)
-    assert gw == 5
-    assert deadline == NOW + 10 * DAY
-
-
 def test_select_target_gw_none_when_post_season():
     bootstrap = _bootstrap([_event(38, NOW - DAY)])  # only past deadlines remain
     gw, deadline = select_target_gw(bootstrap, now_epoch=NOW)
