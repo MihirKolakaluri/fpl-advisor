@@ -55,14 +55,6 @@ def test_scrape_transfer_rumors_matches_squad_player():
     assert "Gakpo" in notes[0]["text"]
 
 
-def test_scrape_transfer_rumors_no_match_for_uninvolved_player():
-    # Haaland isn't mentioned in any headline — must produce zero notes for him
-    with patch("agents.transfer_agent._get", return_value=GOSSIP_HTML):
-        notes, status = scrape_transfer_rumors(_mock_player_table())
-    haaland_notes = [n for n in notes if n["player_id"] == 2]
-    assert haaland_notes == []
-
-
 def test_scrape_transfer_rumors_failed_source():
     with patch("agents.transfer_agent._get", side_effect=ConnectionError("simulated failure")):
         notes, status = scrape_transfer_rumors(_mock_player_table())

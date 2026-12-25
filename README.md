@@ -64,7 +64,7 @@ To refresh the website after a new report, run `python3 scripts/build_site.py`. 
 pytest
 ```
 
-A few tests call the live FPL site and last season's data. They skip themselves if you're offline, and CI skips them on purpose (`SKIP_LIVE_TESTS=1`) so a slow FPL API can't break the build.
+A few tests call the live FPL site and last season's data. They're off by default so a slow FPL API can't break a run. Turn them on with `LIVE_TESTS=1 pytest`.
 
 ## Project layout
 

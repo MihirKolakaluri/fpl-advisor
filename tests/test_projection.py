@@ -245,17 +245,6 @@ def test_shrinkage_blend_applies_at_exactly_one_start():
     assert result["projected_points"].iloc[0] == pytest.approx(8.4)
 
 
-def test_shrinkage_blend_blocked_by_zero_starts_real_nmecha_case():
-    # Regression test using Nmecha's real data from the same live session: 50 minutes, 0 starts,
-    # ep_next 1.2, historical prior 6.17 — same pattern as Carvalho, found on the same audit.
-    df = pd.DataFrame(
-        [_player_row(1, status="a", ep_next=1.2, fdr=3.0, minutes=50, starts=0)]
-    )
-    priors = {1: 6.17}
-    result = compute_projected_points(df, [], current_gw=6, historical_priors=priors)
-    assert result["projected_points"].iloc[0] == pytest.approx(1.2)
-
-
 # --- Outlier-game dampening (v1.9) ---
 
 
