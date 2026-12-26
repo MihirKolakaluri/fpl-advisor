@@ -53,7 +53,7 @@ def _has_network():
         return False
 
 
-def _make_bootstrap(elements=None, element_types_overrides=None, statuses_ok=True):
+def _make_bootstrap(elements=None, element_types_overrides=None):
     element_types = [
         {"id": 1, "singular_name_short": "GKP", "squad_select": 2, "squad_min_play": 1, "squad_max_play": 1},
         {"id": 2, "singular_name_short": "DEF", "squad_select": 5, "squad_min_play": 3, "squad_max_play": 5},
@@ -87,7 +87,7 @@ def _make_bootstrap(elements=None, element_types_overrides=None, statuses_ok=Tru
                 "id": 3, "web_name": "InjuredGuy", "first_name": "Some", "second_name": "InjuredGuy",
                 "team": 1, "element_type": 2, "now_cost": 45, "form": "0.0", "total_points": 2,
                 "ep_next": "0.0", "selected_by_percent": "1.0",
-                "chance_of_playing_next_round": 0, "status": "i" if statuses_ok else "n", "news": "Injured",
+                "chance_of_playing_next_round": 0, "status": "i", "news": "Injured",
                 "minutes": 0, "starts": 0, "birth_date": "1998-01-01",
                 "expected_goal_involvements_per_90": 0.0, "event_points": 0,
             },
@@ -132,10 +132,40 @@ def test_assert_rules_unchanged_raises_on_position_drift():
         assert_rules_unchanged(bootstrap)
 
 
-def test_check_status_codes_raises_on_unexpected_code():
-    bootstrap = _make_bootstrap(statuses_ok=False)
-    with pytest.raises(FPLRuleDriftError):
-        check_status_codes(bootstrap)
+def _bootstrap_with_unknown_status(unknown, total=12):
+    """`total` players, the first `unknown` of them with status 'n'."""
+    bootstrap = _make_bootstrap()
+    salah = bootstrap["elements"][0]
+    bootstrap["elements"] = [
+        dict(salah, id=i, web_name=f"P{i}", status="n" if i <= unknown else "a") for i in range(1, total + 1)
+    ]
+    return bootstrap
+
+
+def test_unknown_status_code_is_returned_not_raised():
+    # 'n' appeared in late 2026 and stopped every run for GW12, 13, 14 and 16.
+    assert check_status_codes(_bootstrap_with_unknown_status(1)) == {"n": ["P1"]}
+    assert check_status_codes(_make_bootstrap()) == {}
+
+
+def test_missing_status_counts_as_unknown():
+    bootstrap = _bootstrap_with_unknown_status(0)
+    bootstrap["elements"][0]["status"] = None
+    del bootstrap["elements"][1]["status"]
+    assert check_status_codes(bootstrap) == {"None": ["P1", "P2"]}
+
+
+def test_unknown_status_stops_the_run_only_for_a_large_share_of_players():
+    assert check_status_codes(_bootstrap_with_unknown_status(3)) == {"n": ["P1", "P2", "P3"]}  # 25%
+    with pytest.raises(FPLRuleDriftError, match="'n'"):
+        check_status_codes(_bootstrap_with_unknown_status(4))
+
+
+def test_build_player_table_leaves_out_unknown_status_even_with_empty_fields():
+    bootstrap = _bootstrap_with_unknown_status(1)
+    bootstrap["elements"][0].update(minutes=None, first_name=None, ep_next=None)
+    df = build_player_table(bootstrap, _make_fixtures([(3, 1, 2, 2, 4, False)]))
+    assert list(df["player_id"]) == list(range(2, 13))
 
 
 def test_build_player_table_schema_and_dtypes():

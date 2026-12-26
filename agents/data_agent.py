@@ -29,6 +29,7 @@ EXPECTED_POSITION_RULES = {
 }
 
 VALID_STATUS_CODES = {"a", "d", "i", "s", "u"}
+MAX_UNKNOWN_STATUS_SHARE = 0.25  # above this the API itself has probably changed, so stop
 
 FRAMEWORK_COLUMNS = [
     "player_id", "web_name", "first_name", "second_name", "full_name",
@@ -116,12 +117,17 @@ def assert_rules_unchanged(bootstrap):
 
 
 def check_status_codes(bootstrap):
-    """Raise FPLRuleDriftError on any status code outside framework.md's confirmed set."""
-    statuses = {el["status"] for el in bootstrap["elements"]}
-    unexpected = statuses - VALID_STATUS_CODES
-    if unexpected:
-        raise FPLRuleDriftError(f"Unexpected player status codes found: {unexpected}")
-    return statuses
+    """Returns {code: [web_name, ...]} for players whose status isn't in framework.md's set. They
+    count as unable to play and are left out of the player table. One 'n' used to stop the whole
+    run. Raises FPLRuleDriftError only when a large share of all players is affected."""
+    unknown = {}
+    for el in bootstrap["elements"]:
+        if el.get("status") not in VALID_STATUS_CODES:
+            unknown.setdefault(str(el.get("status")), []).append(el["web_name"])
+    count = sum(len(names) for names in unknown.values())
+    if count > MAX_UNKNOWN_STATUS_SHARE * len(bootstrap["elements"]):
+        raise FPLRuleDriftError(f"{count} players have unknown status codes: {sorted(unknown)}")
+    return unknown
 
 
 def _avg_fdr_next5(team_id, fixtures, n=5):
@@ -184,13 +190,13 @@ def build_player_table(bootstrap, fixtures):
 
     rows = []
     for el in bootstrap["elements"]:
+        status = el.get("status")
+        if status not in VALID_STATUS_CODES:
+            continue  # can't play, see check_status_codes
+
         position = element_type_map.get(el["element_type"])
         if position not in EXPECTED_POSITION_RULES:
             raise FPLRuleDriftError(f"Unexpected element_type {el['element_type']} for player {el['id']}")
-
-        status = el["status"]
-        if status not in VALID_STATUS_CODES:
-            raise FPLRuleDriftError(f"Unexpected status {status!r} for player {el['id']}")
 
         cost_tenths = int(el["now_cost"])
         rows.append(

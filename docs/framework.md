@@ -127,6 +127,14 @@ pulled) or **UNVERIFIED — resolved by Step N**. No plain assertions with unsta
   whether a chip has actually been used (the tool still has no visibility into Mihir's live team,
   per "Deferred, not built in v1" below) — it just surfaces the window and gameweeks remaining so
   he can decide manually. `report._chip_window_note`.
+- v2.3 (2026-12-26) — a player status this tool doesn't know no longer stops the run. FPL started
+  sending `n` in November 2026 and every run for GW12, 13, 14 and 16 failed on it. Such a player now
+  counts as unable to play: left out of the player table, named in the report and in `run-log.csv`
+  (`unknown_status:n(1)` in `sources_failed`). The run stops only if more than 25% of all players
+  have an unknown status. The optimizer now only sees players who can play (`status in {'a','d'}`
+  and `chance_of_playing_next_round != 0`). Before, an injured expensive player on 0 points could
+  fill a bench slot, since total spend is maximized before bench points. A failed run or a missed
+  gameweek shows a Mac notification, once per day and gameweek (`run_weekly.notify`).
 
 ## Squad rules (live-verified 2026-08-28 against `bootstrap-static`)
 
@@ -169,7 +177,7 @@ FPL rule change must fail loudly, never silently produce an illegal squad.
 | `ep_next` | float | `elements[].ep_next` (cast from **str**) | |
 | `selected_by_percent` | float | `elements[].selected_by_percent` (cast from **str**) | |
 | `chance_of_playing_next_round` | `int \| None` | `elements[].chance_of_playing_next_round` | int-or-null, not 0-100 float |
-| `status` | str, one of `a,d,i,s,u` | `elements[].status` | **UNVERIFIED — resolved by Step 2** (live-checked once 2026-08-28: only these 5 values occurred, no `n`; Step 2 re-confirms every run) |
+| `status` | str, one of `a,d,i,s,u` | `elements[].status` | players with any other value are left out of the table (v2.3), `n` seen live from 2026-11-25 |
 | `news` | str | `elements[].news` | |
 | `fixture_difficulty_next5` | float | avg of `fixtures[].team_h_difficulty`/`team_a_difficulty` for this team's next 5 unfinished fixtures (`finished == false`, `event is not null`, home/away branch on `team_h`/`team_a`) | **UNVERIFIED — resolved by Step 2** (field names, not yet coded) |
 | `minutes` | int | `elements[].minutes` | current-season cumulative minutes, added v1.1 for the shrinkage blend |
@@ -291,8 +299,8 @@ Deterministic Python, never an LLM call. In this exact order:
    reflects `status`/`chance_of_playing_next_round` (live-verified 2026-08-28: every
    `status in {i,s,u}` and every `chance_of_playing_next_round == 0` player already has
    `ep_next == 0.0`). Do NOT multiply by `chance_of_playing_next_round / 100` again — that would
-   double-discount. Keep a defensive `assert status in {'a','d','i','s','u'}`, raise on anything
-   else.
+   double-discount. Unknown status codes never reach this step (v2.3), and an unavailable player
+   is kept out of the optimizer by the `available` column.
 9. Cap: `projected_points = max(0, adjusted)`.
 
 ## Breakout Watchlist (v1.1, informational only — never influences squad selection)
@@ -339,7 +347,7 @@ projected_points), captain (player_id), vice (player_id), cost_tenths (int), ban
 research_notes_by_player (dict[player_id, list[note]]), source_status (dict[source, {"ok"|
 "failed"|"empty", note_count}]), data_mode ("full"|"degraded"|"official_only"), watchlist
 (list[player_id], added v1.1 — see Breakout Watchlist section below; informational only, not part
-of squad/xi)`.
+of squad/xi), left_out (dict[status code, list[web_name]], added v2.3, empty when every status is known)`.
 
 ## Report/log paths
 
