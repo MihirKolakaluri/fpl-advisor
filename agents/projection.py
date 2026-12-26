@@ -28,8 +28,6 @@ OUTLIER_MINUTES_DISCOUNT = 0.5  # halve effective minutes for shrinkage-confiden
 # that) — a real, durable edge, not overfit to a speculative magnitude. Max +10% (both roles).
 SET_PIECE_BONUS_PER_ROLE = 0.05
 
-VALID_STATUS_CODES = {"a", "d", "i", "s", "u"}
-
 
 class FPLTooEarlyError(Exception):
     """current_gw < 3: the GW1-2 fallback formula was found degenerate in adversarial review
@@ -47,8 +45,8 @@ def compute_projected_points(player_table, research_notes, current_gw, historica
     note_type, text, polarity) — already deduped by (player_id, source, note_type) upstream.
     historical_priors: optional {player_id: last_season_pp90} from historical_agent.py — a player
     with no entry (or when historical_priors is None/empty) simply skips the shrinkage step and
-    uses pure ep_next, never a guess. Returns a copy of player_table with 'projected_points' and
-    'disputed_availability' columns."""
+    uses pure ep_next, never a guess. Returns a copy of player_table with 'projected_points',
+    'disputed_availability' and 'available' (can this player play at all) columns."""
     historical_priors = historical_priors or {}
     if current_gw < 3:
         raise FPLTooEarlyError(
@@ -63,10 +61,10 @@ def compute_projected_points(player_table, research_notes, current_gw, historica
     df = player_table.copy()
     projected = []
     disputed_flags = []
+    available_flags = []
 
     for _, row in df.iterrows():
         status = row["status"]
-        assert status in VALID_STATUS_CODES, f"unexpected status {status!r} for player {row['player_id']}"
 
         # Base: ep_next, unmodified. No chance_of_playing_next_round discount here — ep_next
         # already reflects it (framework.md, live-verified: every status in {i,s,u} and every
@@ -154,7 +152,9 @@ def compute_projected_points(player_table, research_notes, current_gw, historica
 
         projected.append(max(0.0, adjusted))
         disputed_flags.append(disputed)
+        available_flags.append(is_available)
 
     df["projected_points"] = projected
     df["disputed_availability"] = disputed_flags
+    df["available"] = available_flags
     return df

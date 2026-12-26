@@ -168,10 +168,20 @@ def test_projected_points_never_negative():
     assert result["projected_points"].iloc[0] >= 0.0
 
 
-def test_raises_on_unexpected_status():
-    df = pd.DataFrame([_player_row(1, status="n")])  # 'n' confirmed NOT to occur live — defensive check
-    with pytest.raises(AssertionError):
-        compute_projected_points(df, [], current_gw=3)
+def test_unknown_status_is_unavailable_and_gets_no_historical_blend():
+    df = pd.DataFrame([_player_row(1, status="n", ep_next=0.5, minutes=90)])
+    result = compute_projected_points(df, [], current_gw=3, historical_priors={1: 50.0})
+    assert result["projected_points"].iloc[0] == pytest.approx(0.5)
+    assert not result["available"].iloc[0]
+
+
+def test_available_means_status_a_or_d_with_a_chance_above_zero():
+    cases = [("a", None), ("a", 100), ("d", 25), ("a", 0), ("d", 0), ("i", None), ("s", None), ("u", None), ("n", 100)]
+    df = pd.DataFrame(
+        [_player_row(i, status=s, chance_of_playing_next_round=c) for i, (s, c) in enumerate(cases)]
+    )
+    result = compute_projected_points(df, [], current_gw=3)
+    assert list(result["available"]) == [True] * 3 + [False] * 6
 
 
 # --- Historical shrinkage blend (v1.1) ---

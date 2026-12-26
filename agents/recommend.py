@@ -1,7 +1,7 @@
 """Integration: data_agent -> research_agent -> projection -> optimizer, wired into one
 recommendation for a given gameweek. First point real live data flows through the whole
 pipeline end to end."""
-from agents.data_agent import build_player_table, fetch_bootstrap, fetch_fixtures
+from agents.data_agent import build_player_table, check_status_codes, fetch_bootstrap, fetch_fixtures
 from agents.historical_agent import get_historical_priors_for
 from agents.optimizer import select_squad, validate_squad
 from agents.projection import compute_projected_points
@@ -48,7 +48,10 @@ def build_recommendation(current_gw, force_refresh=False):
     )
     watchlist = build_watchlist(player_table)
 
-    optimizer_input = projected_table[["player_id", "position", "cost_tenths", "team_id", "projected_points"]]
+    # Only players who can play: the optimizer spends the whole budget before it looks at bench
+    # points, so an expensive injured player on 0 points could otherwise fill a bench slot.
+    playable = projected_table[projected_table["available"]]
+    optimizer_input = playable[["player_id", "position", "cost_tenths", "team_id", "projected_points"]]
     squad_result = select_squad(optimizer_input, budget_tenths=BUDGET_TENTHS, club_cap=CLUB_CAP)
 
     # Transfer rumor check (v1.8) — scoped to the FINAL squad only (not the full ~600-player
@@ -80,6 +83,7 @@ def build_recommendation(current_gw, force_refresh=False):
         "source_status": source_status,
         "data_mode": _compute_data_mode(source_status),
         "watchlist": watchlist,
+        "left_out": check_status_codes(bootstrap),
     }
 
     validate_squad(recommendation, budget_tenths=BUDGET_TENTHS, club_cap=CLUB_CAP, player_table=player_table)

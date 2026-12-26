@@ -46,6 +46,7 @@ def _fixture_recommendation(data_mode="full"):
         },
         "data_mode": data_mode,
         "watchlist": [4],
+        "left_out": {},
     }
 
 
@@ -76,6 +77,19 @@ def test_report_omits_degradation_note_when_full():
     markdown = build_report_markdown(rec, table)
 
     assert "Data mode:" not in markdown
+
+
+def test_report_names_players_left_out_for_an_unknown_status():
+    table = _fixture_player_table()
+    rec = _fixture_recommendation()
+    assert "Left out" not in build_report_markdown(rec, table)
+
+    rec["left_out"] = {"n": ["Smith", "Jones"], "x": [f"P{i}" for i in range(12)]}
+    top = build_report_markdown(rec, table).split("## Starting XI")[0]
+    assert "status 'n' (2): Smith, Jones" in top
+    assert "status 'x' (12): P0, P1" in top
+    assert "P9 and 2 more" in top
+    assert "P10" not in top
 
 
 def test_report_flags_doubtful_starter_and_injury_note():

@@ -99,6 +99,34 @@ def test_build_recommendation_end_to_end(monkeypatch):
     assert set(rec["source_status"].keys()) == {"fantasyfootballfix", "fantasyfootballscout", "bbc_gossip"}
 
 
+def _recommend_with_star(monkeypatch, status, chance):
+    """Player 1 is by far the best pick; returns the recommendation when they have this status."""
+    bootstrap = _bootstrap_for_ten_teams()
+    bootstrap["elements"][0].update(status=status, chance_of_playing_next_round=chance, ep_next="20.0", now_cost=60)
+    ok = {"status": "ok", "note_count": 1}
+    monkeypatch.setattr(recommend, "fetch_bootstrap", lambda force_refresh=False: bootstrap)
+    monkeypatch.setattr(recommend, "fetch_fixtures", lambda force_refresh=False: [])
+    monkeypatch.setattr(recommend, "run_research", lambda table: ([], {"fantasyfootballfix": ok}))
+    monkeypatch.setattr(recommend, "get_historical_priors_for", lambda table: {})
+    monkeypatch.setattr(recommend, "get_transfer_rumors_for", lambda table: ([], ok))
+    rec, _ = build_recommendation(current_gw=3)
+    return rec
+
+
+@pytest.mark.parametrize("status, chance", [("i", None), ("s", None), ("u", None), ("a", 0), ("d", 0), ("n", 100)])
+def test_player_who_cannot_play_is_never_picked(monkeypatch, status, chance):
+    rec = _recommend_with_star(monkeypatch, status, chance)
+    assert 1 not in rec["squad"]
+    assert rec["left_out"] == ({"n": ["P1"]} if status == "n" else {})
+
+
+@pytest.mark.parametrize("status, chance", [("a", None), ("a", 100), ("d", 25)])
+def test_player_who_might_play_can_still_be_picked(monkeypatch, status, chance):
+    rec = _recommend_with_star(monkeypatch, status, chance)
+    assert 1 in rec["xi"]
+    assert rec["left_out"] == {}
+
+
 @pytest.mark.skipif(not _has_network(), reason="live check, set LIVE_TESTS=1")
 def test_build_recommendation_live_end_to_end():
     # Real gameweek right now (GW2) is before the GW3+ gate — GW3 exercises the full live

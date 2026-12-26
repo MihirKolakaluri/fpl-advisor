@@ -83,6 +83,14 @@ def build_report_markdown(recommendation, player_table):
         )
         lines.append("")
 
+    for code, names in rec["left_out"].items():
+        more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+        lines.append(
+            f"**Left out:** players with status '{code}' ({len(names)}): {', '.join(names[:10])}{more}. "
+            "This tool doesn't know that status, so it treats them as unable to play."
+        )
+        lines.append("")
+
     lines.append("## Starting XI")
     for player_id in rec["xi"]:
         tag = ""

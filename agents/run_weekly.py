@@ -6,6 +6,7 @@ import csv
 import glob
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -75,6 +76,44 @@ def _heartbeat_row(target_gw, status, data_mode="", sources_ok="", sources_faile
     }
 
 
+def _already_logged_missed(run_log_path):
+    if not os.path.exists(run_log_path):
+        return set()
+    with open(run_log_path, newline="") as f:
+        return {r["target_gw"] for r in csv.DictReader(f) if r.get("status") == "MISSED_GW"}
+
+
+def notify(title, message):
+    """Shows a Mac notification. Never raises: an alert must not break or hide the run itself."""
+    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+    try:
+        subprocess.run(["/usr/bin/osascript", "-e", script, title, message], timeout=10, check=True, capture_output=True)
+    except Exception as exc:  # noqa: BLE001 - deliberately broad, see above
+        print(f"notification not shown: {exc}", file=sys.stderr)
+
+
+def _failed_earlier_today(target_gw, run_log_path):
+    today = datetime.now().astimezone().date()  # local day, the log itself is in UTC
+    gw = "" if target_gw is None else str(target_gw)
+    try:
+        with open(run_log_path, newline="") as f:
+            return any(
+                r["status"] == "error" and r["target_gw"] == gw
+                and datetime.fromisoformat(r["timestamp"]).astimezone().date() == today
+                for r in csv.DictReader(f)
+            )
+    except Exception:  # noqa: BLE001 - no log yet or an unreadable one: alert anyway
+        return False
+
+
+def _record_failure(target_gw, exc, run_log_path):
+    """Logs a failed run and alerts once per day and gameweek."""
+    if not _failed_earlier_today(target_gw, run_log_path):
+        prefix = f"GW{target_gw}: " if target_gw is not None else ""
+        notify("FPL Advisor run failed", f"{prefix}{str(exc)[:200]}")
+    _log_heartbeat(_heartbeat_row(target_gw, "error", sources_failed=str(exc)[:200]), run_log_path=run_log_path)
+
+
 def run_weekly(now_epoch=None, run_log_path=RUN_LOG_PATH, reports_dir=REPORTS_DIR):
     """Main entry point, called daily by launchd. Always writes at least one heartbeat row —
     including on a failure at the very first network call, which a real launchd run hit
@@ -83,14 +122,19 @@ def run_weekly(now_epoch=None, run_log_path=RUN_LOG_PATH, reports_dir=REPORTS_DI
 
     try:
         bootstrap = fetch_bootstrap()
+        already_logged = _already_logged_missed(run_log_path)
+        missed = detect_missed_gameweeks(bootstrap, now_epoch=now_epoch, reports_dir=reports_dir)
+        new_misses = [gw for gw in missed if str(gw) not in already_logged]
+        if new_misses:
+            notify("FPL Advisor missed a gameweek", f"No pick was made for {', '.join(f'GW{gw}' for gw in new_misses)}.")
+        for gw in missed:
+            _log_heartbeat(_heartbeat_row(gw, "MISSED_GW"), run_log_path=run_log_path)
+
+        target_gw, deadline_epoch = select_target_gw(bootstrap, now_epoch=now_epoch)
     except Exception as exc:
-        _log_heartbeat(_heartbeat_row(None, "error", sources_failed=str(exc)[:200]), run_log_path=run_log_path)
+        _record_failure(None, exc, run_log_path)
         raise
 
-    for gw in detect_missed_gameweeks(bootstrap, now_epoch=now_epoch, reports_dir=reports_dir):
-        _log_heartbeat(_heartbeat_row(gw, "MISSED_GW"), run_log_path=run_log_path)
-
-    target_gw, deadline_epoch = select_target_gw(bootstrap, now_epoch=now_epoch)
     if target_gw is None:
         _log_heartbeat(_heartbeat_row(None, "no_op", sources_failed="post_season"), run_log_path=run_log_path)
         return None
@@ -108,7 +152,7 @@ def run_weekly(now_epoch=None, run_log_path=RUN_LOG_PATH, reports_dir=REPORTS_DI
         recommendation, player_table = build_recommendation(target_gw)
         write_report(recommendation, player_table, reports_dir=reports_dir)
     except Exception as exc:
-        _log_heartbeat(_heartbeat_row(target_gw, "error", sources_failed=str(exc)[:200]), run_log_path=run_log_path)
+        _record_failure(target_gw, exc, run_log_path)
         raise
 
     # Additive: save every player's projection for backtesting and the website. A failure here
@@ -120,6 +164,7 @@ def run_weekly(now_epoch=None, run_log_path=RUN_LOG_PATH, reports_dir=REPORTS_DI
 
     sources_ok = [s for s, st in recommendation["source_status"].items() if st["status"] == "ok"]
     sources_failed = [s for s, st in recommendation["source_status"].items() if st["status"] != "ok"]
+    sources_failed += [f"unknown_status:{code}({len(names)})" for code, names in recommendation["left_out"].items()]
     _log_heartbeat(
         _heartbeat_row(
             target_gw, "ok", data_mode=recommendation["data_mode"],
