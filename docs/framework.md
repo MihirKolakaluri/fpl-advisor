@@ -133,8 +133,8 @@ pulled) or **UNVERIFIED — resolved by Step N**. No plain assertions with unsta
   (`unknown_status:n(1)` in `sources_failed`). The run stops only if more than 25% of all players
   have an unknown status. The optimizer now only sees players who can play (`status in {'a','d'}`
   and `chance_of_playing_next_round != 0`). Before, an injured expensive player on 0 points could
-  fill a bench slot, since total spend is maximized before bench points. A failed run or a missed
-  gameweek shows a Mac notification, once per day and gameweek (`run_weekly.notify`).
+  fill a bench slot, since total spend is maximized before bench points. A failed run shows a Mac
+  notification once per local day and gameweek, a missed gameweek shows one once (`run_weekly.notify`).
 
 ## Squad rules (live-verified 2026-08-28 against `bootstrap-static`)
 

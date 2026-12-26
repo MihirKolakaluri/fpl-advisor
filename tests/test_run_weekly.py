@@ -1,10 +1,13 @@
 import csv
 import subprocess
+import time
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
 
 from agents.run_weekly import DEADLINE_GUARD_DAYS, detect_missed_gameweeks, run_weekly, select_target_gw
+from agents.run_weekly import _failed_earlier_today
 from agents.run_weekly import notify as real_notify  # conftest replaces the module's own
 
 NOW = 1_800_000_000  # arbitrary fixed epoch for reproducible tests
@@ -231,6 +234,27 @@ def test_failed_run_alerts_once_per_day_and_gameweek(tmp_path, alerts):
     assert len(alerts) == 3
 
 
+def test_once_per_day_means_the_local_day_not_utc(tmp_path, monkeypatch):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc).astimezone(tz)  # 7am in New York
+
+    monkeypatch.setattr("agents.run_weekly.datetime", FixedClock)
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        run_log = tmp_path / "run-log.csv"
+        header = "timestamp,target_gw,status,data_mode,sources_ok,sources_failed\n"
+        run_log.write_text(header + "2026-12-02T01:00:00+00:00,5,error,,,x\n")  # 8pm the evening before
+        assert not _failed_earlier_today(5, str(run_log))
+        run_log.write_text(header + "2026-12-02T11:30:00+00:00,5,error,,,x\n")  # 6:30am the same morning
+        assert _failed_earlier_today(5, str(run_log))
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
 def test_failure_before_a_gameweek_is_known_is_logged_and_alerts(tmp_path, alerts):
     run_log = tmp_path / "run-log.csv"
     for answer in ({"side_effect": ConnectionError("no network")}, {"return_value": "The game is being updated."}):
@@ -266,6 +290,7 @@ def test_notify_passes_text_as_arguments_and_never_raises():
         real_notify("Title", 'say "hi" & more')
     command = mock_run.call_args.args[0]
     assert command[0] == "/usr/bin/osascript"
+    assert mock_run.call_args.kwargs["timeout"] == 10  # a stuck osascript must not hang the run
     assert command[-2:] == ["Title", 'say "hi" & more']  # not pasted into the script, so quotes can't break it
 
     for error in (FileNotFoundError("no osascript"), subprocess.TimeoutExpired("osascript", 10)):

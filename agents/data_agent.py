@@ -123,7 +123,7 @@ def check_status_codes(bootstrap):
     unknown = {}
     for el in bootstrap["elements"]:
         if el.get("status") not in VALID_STATUS_CODES:
-            unknown.setdefault(str(el.get("status")), []).append(el["web_name"])
+            unknown.setdefault(str(el.get("status")), []).append(str(el.get("web_name")))
     count = sum(len(names) for names in unknown.values())
     if count > MAX_UNKNOWN_STATUS_SHARE * len(bootstrap["elements"]):
         raise FPLRuleDriftError(f"{count} players have unknown status codes: {sorted(unknown)}")

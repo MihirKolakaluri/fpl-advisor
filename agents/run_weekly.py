@@ -93,12 +93,13 @@ def notify(title, message):
 
 
 def _failed_earlier_today(target_gw, run_log_path):
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now().astimezone().date()  # local day, the log itself is in UTC
     gw = "" if target_gw is None else str(target_gw)
     try:
         with open(run_log_path, newline="") as f:
             return any(
-                r["status"] == "error" and r["target_gw"] == gw and r["timestamp"].startswith(today)
+                r["status"] == "error" and r["target_gw"] == gw
+                and datetime.fromisoformat(r["timestamp"]).astimezone().date() == today
                 for r in csv.DictReader(f)
             )
     except Exception:  # noqa: BLE001 - no log yet or an unreadable one: alert anyway

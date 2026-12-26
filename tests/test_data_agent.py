@@ -155,6 +155,13 @@ def test_missing_status_counts_as_unknown():
     assert check_status_codes(bootstrap) == {"None": ["P1", "P2"]}
 
 
+def test_unknown_status_player_without_a_name_does_not_stop_the_run():
+    bootstrap = _bootstrap_with_unknown_status(2)
+    bootstrap["elements"][0]["web_name"] = None
+    del bootstrap["elements"][1]["web_name"]
+    assert check_status_codes(bootstrap) == {"n": ["None", "None"]}
+
+
 def test_unknown_status_stops_the_run_only_for_a_large_share_of_players():
     assert check_status_codes(_bootstrap_with_unknown_status(3)) == {"n": ["P1", "P2", "P3"]}  # 25%
     with pytest.raises(FPLRuleDriftError, match="'n'"):
